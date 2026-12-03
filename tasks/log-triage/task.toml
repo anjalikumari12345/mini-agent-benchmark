@@ -1,0 +1,6 @@
+title = "Summarise rotated web access logs"
+category = "data-processing"
+difficulty = "medium"
+agent_timeout_sec = 900
+max_steps = 40
+input_paths = ["data", "docs"]

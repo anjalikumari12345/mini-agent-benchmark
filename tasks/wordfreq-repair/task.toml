@@ -1,0 +1,6 @@
+title = "Repair a word-frequency tool against its specification"
+category = "debugging"
+difficulty = "easy"
+agent_timeout_sec = 600
+max_steps = 30
+input_paths = ["data", "docs"]

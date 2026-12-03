@@ -1,0 +1,6 @@
+title = "Compute the next run time of a cron expression"
+category = "algorithmic-cli"
+difficulty = "hard"
+agent_timeout_sec = 1200
+max_steps = 50
+input_paths = ["docs"]

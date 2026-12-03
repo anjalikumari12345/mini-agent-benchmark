@@ -1,0 +1,6 @@
+title = "Reconcile a bank statement with a ledger"
+category = "reconciliation"
+difficulty = "medium"
+agent_timeout_sec = 900
+max_steps = 40
+input_paths = ["data", "docs"]

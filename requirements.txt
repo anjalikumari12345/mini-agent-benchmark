@@ -1,0 +1,4 @@
+# The harness and the offline agents (oracle, noop, shortcut) need only the standard library.
+pytest>=7
+# For the Claude agent and the LLM judge:
+anthropic

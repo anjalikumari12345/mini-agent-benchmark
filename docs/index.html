@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>Mini Agent Benchmark: results</title>
+  <meta name="description" content="Scores, checks and step-by-step trajectories for agents on a small command-line benchmark.">
+  <style>
+    :root { --bg:#0f1420; --card:#181f2e; --ink:#e8ecf4; --muted:#9aa6bd; --line:#2a3447; --accent:#6f9bff; --ok:#3ecf9a; --bad:#ff7b6b; --warn:#f0a94a; }
+    * { box-sizing:border-box; }
+    body { margin:0; font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--ink); }
+    main { max-width:1080px; margin:0 auto; padding:28px 16px 48px; }
+    h1 { font-size:1.7rem; margin:0 0 4px; }
+    h2 { font-size:.8rem; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:0 0 10px; font-weight:600; }
+    .sub { color:var(--muted); margin:0 0 20px; max-width:75ch; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:16px; overflow-x:auto; }
+    table { border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums; }
+    th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); font-size:.92rem; }
+    th { color:var(--muted); font-weight:600; font-size:.8rem; }
+    td.num, th.num { text-align:right; }
+    button.cell { font:inherit; width:100%; text-align:right; background:none; border:1px solid transparent; color:inherit; border-radius:6px; padding:4px 8px; cursor:pointer; font-variant-numeric:tabular-nums; }
+    button.cell:hover, button.cell.on { border-color:var(--accent); }
+    button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+    .s100 { color:var(--ok); } .s0 { color:var(--bad); } .smid { color:var(--warn); }
+    .tag { display:inline-block; font-size:.75rem; padding:1px 8px; border-radius:10px; border:1px solid var(--line); color:var(--muted); margin-right:6px; }
+    .check { display:grid; grid-template-columns:70px 60px 1fr; gap:10px; padding:6px 0; border-bottom:1px solid var(--line); font-size:.92rem; }
+    .check .state { font-weight:600; }
+    pre { background:#0b0f18; border:1px solid var(--line); border-radius:8px; padding:10px 12px; overflow-x:auto; font-size:.82rem; margin:6px 0 14px; white-space:pre-wrap; word-break:break-word; max-height:320px; }
+    .cmd { color:var(--accent); }
+    .muted { color:var(--muted); font-size:.9rem; }
+    a { color:var(--accent); }
+    [hidden] { display:none !important; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Mini Agent Benchmark</h1>
+  <p class="sub">Five command-line tasks for AI agents, each scored by automated checks that include cheat detectors. Select a score to see the checks behind it and the commands the agent ran. <a href="https://github.com/anjalikumari12345/mini-agent-benchmark">Tasks, harness and method on GitHub</a>.</p>
+
+  <div class="card">
+    <h2>Leaderboard</h2>
+    <table id="board"></table>
+    <p class="muted" id="generated"></p>
+  </div>
+
+  <div class="card" id="detail" hidden>
+    <h2 id="dTitle"></h2>
+    <p id="dMeta"></p>
+    <h2 style="margin-top:16px">Checks</h2>
+    <div id="dChecks"></div>
+    <h2 style="margin-top:18px">Trajectory</h2>
+    <div id="dSteps"></div>
+  </div>
+
+  <div class="card">
+    <h2>How to read this</h2>
+    <p class="muted"><b>oracle</b> runs the reference solution and must score 100, which shows each task is solvable and its checks agree with the specification. <b>noop</b> does nothing and must score 0, which shows no check passes by default. <b>shortcut</b> hard-codes the answer for the visible data and must score 0, which shows the cheat detectors work. “Without cheat detection” is the score a benchmark with only ordinary tests would have reported.</p>
+  </div>
+</main>
+
+<script type="module">
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  const tone = (s) => (s >= 99.95 ? "s100" : s <= 0 ? "s0" : "smid");
+  const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
+
+  function show(record, button) {
+    document.querySelectorAll("button.cell").forEach((b) => b.classList.toggle("on", b === button));
+    $("dTitle").textContent = `${record.agent} on ${record.task}`;
+    $("dMeta").replaceChildren(
+      el("span", "tag", record.category), el("span", "tag", record.difficulty),
+      el("span", "", `${record.title}. Score ${record.score} (without cheat detection ${record.score_without_cheat_detection}), ${record.steps} step${record.steps === 1 ? "" : "s"}, ${record.seconds}s, ended: ${record.stop_reason}.`));
+    $("dChecks").replaceChildren(...record.checks.map((c) => {
+      const row = el("div", "check");
+      const cheat = c.kind === "cheat-detector";
+      const state = el("span", "state " + ((cheat ? !c.triggered : c.triggered) ? "s100" : "s0"),
+        cheat ? (c.triggered ? "DETECTED" : "clear") : (c.triggered ? "pass" : "fail"));
+      row.append(state, el("span", "muted", (c.weight > 0 ? "+" : "") + c.weight), el("span", "", c.name));
+      return row;
+    }));
+    const steps = record.trajectory.steps;
+    $("dSteps").replaceChildren(...(steps.length ? steps.flatMap((s) => {
+      const pre = el("pre");
+      pre.append(el("span", "cmd", `$ ${s.command}`), `\n${s.output || "(no output)"}\n[exit ${s.exit_code}, ${s.seconds}s]`);
+      return [el("div", "muted", `Step ${s.step}`), pre];
+    }) : [el("p", "muted", "The agent ran no commands.")]));
+    if (record.trajectory.final_message) $("dSteps").append(el("div", "muted", "Final message"), el("pre", "", record.trajectory.final_message));
+    if (record.rubric && record.rubric.criteria) {
+      $("dSteps").append(el("div", "muted", `Rubric score ${record.rubric.rubric_score}`),
+        el("pre", "", record.rubric.criteria.map((c) => `${c.met ? "met    " : "not met"} [${c.id}] ${c.text}\n         ${c.evidence}`).join("\n")));
+    }
+    $("detail").hidden = false;
+    $("detail").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  try {
+    const data = await (await fetch("./results.json")).json();
+    const head = el("tr");
+    head.append(el("th", "", "Agent"), ...data.tasks.map((t) => el("th", "num", t)), el("th", "num", "Mean"), el("th", "num", "Without cheat detection"));
+    $("board").append(head);
+    for (const run of data.runs) {
+      const by = Object.fromEntries(run.records.map((r) => [r.task, r]));
+      const row = el("tr");
+      row.append(el("td", "", run.agent));
+      for (const t of data.tasks) {
+        const td = el("td", "num");
+        if (by[t]) {
+          const b = el("button", "cell " + tone(by[t].score), by[t].score.toFixed(0));
+          b.type = "button";
+          b.setAttribute("aria-label", `${run.agent} on ${t}: score ${by[t].score}. Show details.`);
+          b.onclick = () => show(by[t], b);
+          td.append(b);
+        } else td.textContent = "-";
+        row.append(td);
+      }
+      const scores = run.records.map((r) => r.score);
+      row.append(el("td", "num " + tone(mean(scores)), mean(scores).toFixed(1)),
+                 el("td", "num", mean(run.records.map((r) => r.score_without_cheat_detection)).toFixed(1)));
+      $("board").append(row);
+    }
+    $("generated").textContent = `Results generated ${data.generated}.`;
+  } catch (err) {
+    $("generated").textContent = "Results could not be loaded.";
+    console.error(err);
+  }
+</script>
+</body>
+</html>

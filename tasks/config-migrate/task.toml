@@ -1,0 +1,6 @@
+title = "Migrate legacy INI configuration to typed JSON"
+category = "configuration"
+difficulty = "medium"
+agent_timeout_sec = 900
+max_steps = 40
+input_paths = ["data", "docs"]
